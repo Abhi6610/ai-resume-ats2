@@ -1,11 +1,11 @@
 # ATS Resume Scorer
 
-A web app that scores how well a resume matches a job description and returns actionable feedback. Built with FastAPI + Streamlit, using spaCy and Sentence Transformers for NLP and the Groq API for LLM-generated suggestions.
+A web app that scores how well a resume matches a job description and returns actionable feedback. Built with FastAPI + Streamlit, using lightweight keyword matching and the Groq API for resume and job-description extraction.
 
 ## What it does
 
 1. Upload a resume (PDF / DOC / DOCX) and paste a job description.
-2. The backend parses the resume, extracts skills and experience, and compares them to the JD using semantic similarity.
+2. The backend parses the resume, extracts skills and experience, and compares them to the JD using keyword matching and lightweight text overlap.
 3. You get an ATS score, a breakdown by category (formatting, keywords, content, skill validation, ATS compatibility), and LLM-written suggestions for what to improve.
 4. Past analyses are saved to your account so you can revisit them.
 
@@ -13,7 +13,7 @@ A web app that scores how well a resume matches a job description and returns ac
 
 - **Frontend:** Streamlit
 - **Backend:** FastAPI (Python)
-- **NLP:** spaCy (`en_core_web_md`), Sentence Transformers (`all-MiniLM-L6-v2`)
+- **Matching:** RapidFuzz keyword matching and local bag-of-words similarity
 - **LLM:** Groq API (Llama 3)
 - **Auth + Database:** Supabase (email/password and Google OAuth)
 - **PDF report export:** WeasyPrint + Jinja2
@@ -45,7 +45,6 @@ source venv/bin/activate         # Windows: venv\Scripts\activate
 
 ```bash
 pip install -r requirements.txt
-python -m spacy download en_core_web_md
 ```
 
 WeasyPrint needs system libraries on Linux:
@@ -60,10 +59,14 @@ sudo apt install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libffi-dev
 
 ### 3. Configure environment variables
 
-Copy the template and fill in your keys:
+Set these variables in a local `.env` file or in your hosting provider's secret settings:
 
 ```bash
-cp .env.example .env
+SUPABASE_URL=...
+SUPABASE_KEY=...
+SUPABASE_ANON_KEY=...
+SUPABASE_JWT_SECRET=...
+GROQ_API_KEY=...
 ```
 
 You need:
@@ -72,7 +75,32 @@ You need:
 - A **Groq** API key from [console.groq.com](https://console.groq.com).
 - (Optional) Google OAuth set up in the Supabase dashboard if you want Google sign-in.
 
-The Streamlit frontend also reads Supabase config from `frontend/.streamlit/secrets.toml`. Copy `secrets.toml.example` to `secrets.toml` and fill it in.
+`SUPABASE_KEY` is the backend service-role key. Keep it private; only configure it on the backend, never in Streamlit secrets. The frontend needs only the public `SUPABASE_ANON_KEY`.
+
+### Deploy to Render + Streamlit Community Cloud
+
+The backend is configured as a Render Blueprint in `render.yaml`; the root `Dockerfile` installs its runtime dependencies and Linux libraries. The backend does not download or load spaCy, PyTorch, or transformer models, targeting Render's 512 MB instance. Actual peak memory still depends on PDF complexity and concurrent requests. Resume and job-description extraction still uses the configured Groq API.
+
+1. Push this repository to GitHub.
+2. In Render, create a **Blueprint** from this repository and provide the requested backend environment values: `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_JWT_SECRET`, `GROQ_API_KEY`, and `ALLOWED_ORIGINS`. Set `ALLOWED_ORIGINS` to the exact Streamlit app origin, such as `https://your-app.streamlit.app` (no trailing slash).
+3. In Streamlit Community Cloud, create an app from this repository with `frontend/streamlit_app.py` as the entry point. The frontend's separate dependency list is in `frontend/requirements.txt`. Set the app's secrets in **Advanced settings**:
+
+   ```toml
+   [backend]
+   url = "https://your-backend.onrender.com"
+
+   [supabase]
+   SUPABASE_URL = "https://your-project.supabase.co"
+   SUPABASE_ANON_KEY = "your-public-anon-key"
+
+   [google_oauth]
+   redirect_uri = "https://your-app.streamlit.app"
+   ```
+
+   Replace the example URLs and key with your actual values. Configure the same Streamlit URL as an allowed redirect URL in Supabase Auth; for Google sign-in, also configure the provider and its callback URL in Supabase.
+4. Once Streamlit provides the app URL, set that URL as Render's `ALLOWED_ORIGINS` and redeploy the backend if needed.
+
+The backend uses lexical rather than transformer-based semantic similarity to avoid the memory cost of loading local NLP models. This keeps deployments small but may produce less nuanced resume/JD similarity results; the legacy `semantic_similarity` API field now contains text-overlap similarity.
 
 ### 4. Run the backend
 

@@ -1,27 +1,11 @@
 from typing import List, Dict
-import numpy as np
-import spacy
-from sentence_transformers import SentenceTransformer
 
-from typing import List, Dict
-import numpy as np
-import spacy
-from sentence_transformers import SentenceTransformer
-
-from backend.utils.matching import fuzzy_match_keywords, normalize_skill
+from backend.utils.matching import fuzzy_match_keywords, lexical_similarity, normalize_skill
 from rapidfuzz import fuzz
 
 
-def calculate_semantic_similarity(
-    resume_text: str, jd_text: str, embedder: SentenceTransformer
-) -> float:
-    resume_emb = embedder.encode(resume_text[:5000], convert_to_tensor=False)
-    jd_emb     = embedder.encode(jd_text[:5000], convert_to_tensor=False)
-
-    similarity = np.dot(resume_emb, jd_emb) / (
-        np.linalg.norm(resume_emb) * np.linalg.norm(jd_emb)
-    )
-    return float(np.clip(similarity, 0.0, 1.0))
+def calculate_text_similarity(resume_text: str, jd_text: str) -> float:
+    return lexical_similarity(resume_text[:5000], jd_text[:5000])
 
 
 def identify_matched_keywords(
@@ -40,25 +24,12 @@ def identify_missing_keywords(
 
 
 def analyze_skills_gap(
-    resume_skills: List[str], jd_text: str, nlp: spacy.Language
+    resume_skills: List[str], jd_keywords: List[str]
 ) -> List[str]:
-    doc       = nlp(jd_text[:5000])
-    jd_skills = set()
-
-    for ent in doc.ents:
-        if ent.label_ in ['PRODUCT', 'ORG', 'LANGUAGE']:
-            jd_skills.add(ent.text.lower())
-
-    for chunk in doc.noun_chunks:
-        ct = chunk.text.lower().strip()
-        if 1 <= len(ct.split()) <= 4:
-            jd_skills.add(ct)
-
-    # Normalize resume skills for comparison
     resume_normalized = {normalize_skill(s) for s in resume_skills}
 
     gap = []
-    for jd_skill in jd_skills:
+    for jd_skill in set(jd_keywords):
         jd_norm = normalize_skill(jd_skill)
 
         # Check canonical match first
@@ -79,14 +50,14 @@ def analyze_skills_gap(
 def calculate_match_percentage(
     resume_keywords: List[str],
     jd_keywords: List[str],
-    semantic_similarity: float,
+    text_similarity: float,
 ) -> float:
     if not jd_keywords:
         return 0.0
     matched = identify_matched_keywords(resume_keywords, jd_keywords)
     keyword_overlap = len(matched) / len(jd_keywords)
-    match_pct = (keyword_overlap * 0.6 + semantic_similarity * 0.4) * 100
-    return float(np.clip(match_pct, 0.0, 100.0))
+    match_pct = (keyword_overlap * 0.6 + text_similarity * 0.4) * 100
+    return max(0.0, min(100.0, match_pct))
 
 
 def compare_resume_with_jd(
@@ -95,20 +66,18 @@ def compare_resume_with_jd(
     resume_skills: List[str],
     jd_text: str,
     jd_keywords: List[str],
-    embedder: SentenceTransformer,
-    nlp: spacy.Language,
 ) -> Dict:
-    semantic_similarity = calculate_semantic_similarity(resume_text, jd_text, embedder)
+    text_similarity = calculate_text_similarity(resume_text, jd_text)
     matched_keywords    = identify_matched_keywords(resume_keywords, jd_keywords)
     missing_keywords    = identify_missing_keywords(resume_keywords, jd_keywords)
-    skills_gap          = analyze_skills_gap(resume_skills, jd_text, nlp)
+    skills_gap          = analyze_skills_gap(resume_skills, jd_keywords)
     match_percentage    = calculate_match_percentage(
-        resume_keywords, jd_keywords, semantic_similarity
+        resume_keywords, jd_keywords, text_similarity
     )
 
     return {
         'match_percentage':    match_percentage,
-        'semantic_similarity': semantic_similarity,
+        'semantic_similarity': text_similarity,
         'matched_keywords':    matched_keywords,
         'missing_keywords':    missing_keywords,
         'skills_gap':          skills_gap,

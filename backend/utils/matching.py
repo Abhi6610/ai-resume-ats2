@@ -1,6 +1,16 @@
+from collections import Counter
+import math
+import re
 from typing import Dict, List
 
 from rapidfuzz import fuzz
+
+_TOKEN_PATTERN = re.compile(r"[a-z0-9][a-z0-9+#./-]*", re.IGNORECASE)
+_STOP_WORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
+    "has", "in", "is", "it", "of", "on", "or", "that", "the", "to",
+    "was", "with",
+})
 
 SKILL_ALIASES: Dict[str, str] = {
     'reactjs':       'react',
@@ -29,6 +39,25 @@ SKILL_ALIASES: Dict[str, str] = {
     'pyspark':       'spark',
     'huggingface':   'hugging face',
 }
+
+
+def lexical_similarity(left: str, right: str) -> float:
+    """Return a lightweight bag-of-words cosine similarity in the range [0, 1]."""
+    left_terms = Counter(
+        token for token in _TOKEN_PATTERN.findall(left.lower())
+        if token not in _STOP_WORDS
+    )
+    right_terms = Counter(
+        token for token in _TOKEN_PATTERN.findall(right.lower())
+        if token not in _STOP_WORDS
+    )
+    if not left_terms or not right_terms:
+        return 0.0
+
+    dot_product = sum(count * right_terms.get(term, 0) for term, count in left_terms.items())
+    left_norm = math.sqrt(sum(count * count for count in left_terms.values()))
+    right_norm = math.sqrt(sum(count * count for count in right_terms.values()))
+    return min(1.0, dot_product / (left_norm * right_norm))
 
 
 def normalize_skill(skill: str) -> str:

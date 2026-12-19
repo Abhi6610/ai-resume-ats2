@@ -1,12 +1,7 @@
 import re
-import spacy
-import numpy as np
-from sentence_transformers import SentenceTransformer
 from typing import Dict, List, Optional, Tuple
 
-from backend.utils.file_utils import log_warning
-from backend.core.config import SENTENCE_TRANSFORMER_MODEL
-from backend.utils.matching import fuzzy_match_keywords
+from backend.utils.matching import fuzzy_match_keywords, lexical_similarity
 
 ZIP_CODE_PATTERN = r'\b\d{5}(?:-\d{4})?\b'
 
@@ -23,20 +18,12 @@ def _tier_score(n: float, tiers:list)-> float:
     return 0.0
 
 #Location/privacy detection
-def detect_location_info(text: str, nlp: spacy.Language) -> Dict:
+def detect_location_info(text: str) -> Dict:
     locations = []
 
-    #method01: spacy NER
-    doc = nlp(text)
-    for ent in doc.ents:
-        if ent.label_ in ['GPE', 'LOC']:
-            locations.append({'text': ent.text, 'type': ent.label_.lower(), 'start': ent.start_char})
-
-    #moetod02: street address regx
     for match in re.finditer(STREET_ADDRESS_PATTERN, text, re.IGNORECASE):
         locations.append({'text': match.group(), 'type': 'address', 'start': match.start()})
 
-    #method03: ZIP/PIN CODE REGEX PATTERN
     for match in re.finditer(ZIP_CODE_PATTERN, text):
         locations.append({'text': match.group(), 'type': 'zip', 'start': match.start()})
 
@@ -72,31 +59,19 @@ def detect_location_info(text: str, nlp: spacy.Language) -> Dict:
         'penalty_applied':    penalty,
     }
 
-def _calculate_semantic_similarity(skill: str, text: str, embedder: SentenceTransformer) -> float:
-    #similarity = (A · B) / (|A| × |B|)
+def _calculate_lexical_similarity(skill: str, text: str) -> float:
     if not skill or not text:
         return 0.0
-    try:
-        skill_vec  = embedder.encode(skill, convert_to_tensor=False)
-        text_vec   = embedder.encode(text,  convert_to_tensor=False)
+    return lexical_similarity(skill, text)
 
-        similarity = np.dot(skill_vec, text_vec) / (
-            np.linalg.norm(skill_vec) * np.linalg.norm(text_vec)
-        )
-
-        return float(max(0.0, min(1.0, similarity)))
-    except Exception as e:
-        log_warning(f"Similarity error for '{skill}': {e}", context='ats_scorer')
-        return 0.0
-
-def _skill_matches(skill: str, text: str, embedder: SentenceTransformer, threshold: float) -> Tuple[bool, float]:
+def _skill_matches(skill: str, text: str, threshold: float) -> Tuple[bool, float]:
 
     #fast, o(n) directly check if skill is a substring of the text (case-insensitive)
     if skill.lower() in text.lower():
         return True, 1.0
     
-    #slow, semantic similarity check using sentence embeddings
-    sim = _calculate_semantic_similarity(skill, text, embedder)
+    #Use lexical overlap when the skill is not explicitly present.
+    sim = _calculate_lexical_similarity(skill, text)
     return sim >= threshold, sim
 
 #Skill validation
@@ -104,7 +79,6 @@ def validate_skills_with_projects(
     skills: List[str],
     projects: List[Dict],
     experience_entries: List[Dict],
-    embedder: SentenceTransformer,
     threshold: float = 0.6,
 ) -> Dict:
     
@@ -133,14 +107,14 @@ def validate_skills_with_projects(
 
         for project in projects:
             project_text = f"{project.get('title', '')} {project.get('description', '')}"
-            matched, sim = _skill_matches(skill, project_text, embedder, threshold)
+            matched, sim = _skill_matches(skill, project_text, threshold)
             max_similarity = max(max_similarity, sim)
 
             if matched:
                 matching_projects.append(project.get('title', 'Untitled Project'))
 
         if experience_text:
-            matched, sim = _skill_matches(skill, experience_text, embedder, threshold)
+            matched, sim = _skill_matches(skill, experience_text, threshold)
             max_similarity = max(max_similarity, sim)
             if matched and 'Experience Section' not in matching_projects:
                 matching_projects.append('Experience Section')

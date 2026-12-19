@@ -10,7 +10,7 @@ def display_jd_comparison(jd_comparison: Optional[Dict[str, Any]]) -> None:
     st.markdown("### 🎯 Job Description Match")
 
     match_pct = float(jd_comparison.get("match_percentage", 0))
-    semantic = float(jd_comparison.get("semantic_similarity", 0))
+    text_similarity = float(jd_comparison.get("semantic_similarity", 0))
     matched = jd_comparison.get("matched_keywords", []) or []
     missing = jd_comparison.get("missing_keywords", []) or []
     gap = jd_comparison.get("skills_gap", []) or []
@@ -19,8 +19,9 @@ def display_jd_comparison(jd_comparison: Optional[Dict[str, Any]]) -> None:
     with top_l:
         st.metric("Match Percentage", f"{match_pct:.0f}%")
         st.progress(min(max(match_pct / 100.0, 0.0), 1.0))
-        st.metric("Semantic Similarity", f"{semantic * 100:.0f}%")
-        st.progress(min(max(semantic, 0.0), 1.0))
+        st.metric("Text Similarity", f"{text_similarity * 100:.0f}%")
+        st.progress(min(max(text_similarity, 0.0), 1.0))
+        st.caption("Based on shared terms, not semantic embeddings.")
     with top_r:
         st.markdown("**✅ Matched keywords**")
         st.markdown(", ".join(matched[:15]) if matched else "_None matched yet_")

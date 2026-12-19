@@ -1,4 +1,6 @@
 .DS_Store
+/.env
+/frontend/.streamlit/secrets.toml
 
 __pycache__/
 

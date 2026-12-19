@@ -1,9 +1,10 @@
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from backend.api.auth import get_current_user
+from backend.core.config import MAX_FILE_SIZE_BYTES
 from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails
 from backend.utils.file_utils import (
     get_default_grammar_results,
@@ -22,20 +23,20 @@ def _clean(text: str) -> str:
 
 @router.post('/analyze-resume', response_model=AnalysisResponse)
 async def analyze_resume(
-    request: Request,
     resume: UploadFile = File(..., description='Resume file — PDF or DOCX, max 5 MB'),
     job_description: str = Form('', description='Job description text (optional)'),
     user_id: str = Depends(get_current_user),
 ):
     warnings: List[str] = []
 
-
-    nlp      = request.app.state.nlp
-    embedder = request.app.state.embedder
-
+    file_bytes = await resume.read(MAX_FILE_SIZE_BYTES + 1)
+    if len(file_bytes) > MAX_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f'Resume exceeds the maximum size of {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB.',
+        )
 
     try:
-        file_bytes = await resume.read()
         filename   = resume.filename or 'resume'
 
         from backend.services.resume_parser import (
@@ -60,8 +61,6 @@ async def analyze_resume(
         
         result = analyze_full_resume(
             resume_text=resume_text,
-            nlp=nlp,
-            embedder=embedder,
             job_description=job_description
         )
     except Exception as exc:
@@ -122,12 +121,13 @@ async def analyze_resume(
     return response
 
 @router.get('/health')
-async def health_check(request: Request):
-    """Health check — confirms models are loaded and the API is ready."""
+async def health_check():
+    """Health check for the lightweight, model-free API."""
     return {
         'status':          'healthy',
-        'nlp_loaded':      request.app.state.nlp is not None,
-        'embedder_loaded': request.app.state.embedder is not None,
+        'nlp_loaded':      False,
+        'embedder_loaded': False,
+        'analysis_mode':   'lightweight',
     }
 
 @router.get('/history')

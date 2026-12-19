@@ -1,6 +1,6 @@
 import io
-import magic
-from typing import Tuple, Optional, Tuple
+import zipfile
+from typing import Optional, Tuple
 
 import pdfplumber
 from docx import Document
@@ -18,8 +18,7 @@ from backend.utils.file_utils import(
 
 from backend.core.config import (
     MAX_FILE_SIZE_BYTES,
-    MAX_FILE_SIZE_MB, 
-    SUPPORTED_MIME_TYPES
+    MAX_FILE_SIZE_MB,
 )
 
 class FileParsingError(Exception):
@@ -38,23 +37,34 @@ def validate_file(file_data:bytes, filename:str)->Tuple[bool, str, Optional[str]
         ), None
     
     if file_size_bytes==0:
-        return False, 'uploade file is empty...please check the file you have uploaded and try again'
-    
-    try:
-        mime_type=magic.from_buffer(file_data, mime=True)
-    except Exception as e:
-        return False, f"error deteminin the file type : {e}", None
-    
-    if mime_type not in SUPPORTED_MIME_TYPES:
-        supported=', '.join(SUPPORTED_MIME_TYPES.keys()).upper()
-        return False, (
-            f'Unsupported file type: {mime_type}. '
-            f'Please upload one of: {supported}.'
-        ), None
-    
-    
+        return False, 'Uploaded file is empty. Please check the file and try again.', None
 
-    return True, '', SUPPORTED_MIME_TYPES[mime_type]
+    file_type = _detect_file_type(file_data)
+    if file_type is None:
+        return False, (
+            'Unsupported or invalid file type. Please upload a valid PDF or Word document.'
+        ), None
+
+    return True, '', file_type
+
+
+def _detect_file_type(file_data: bytes) -> Optional[str]:
+    if b'%PDF-' in file_data[:1024]:
+        return 'pdf'
+
+    if file_data.startswith(b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'):
+        return 'doc'
+
+    if zipfile.is_zipfile(io.BytesIO(file_data)):
+        try:
+            with zipfile.ZipFile(io.BytesIO(file_data)) as document:
+                names = set(document.namelist())
+            if '[Content_Types].xml' in names and 'word/document.xml' in names:
+                return 'docx'
+        except zipfile.BadZipFile:
+            return None
+
+    return None
 
 def _extract_pdf_hyperlinks(file_data: bytes) -> str:
     urls = []

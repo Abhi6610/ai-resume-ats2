@@ -3,10 +3,6 @@
 # Install with:
 #     pip install -r requirements.txt
 #
-# WeasyPrint (used for PDF export) also needs system libraries on Linux:
-#     sudo dnf install -y cairo pango gdk-pixbuf2 libffi    # Fedora
-#     sudo apt install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libffi-dev  # Debian/Ubuntu
-
 # ── Backend: web framework ──
 fastapi>=0.110
 uvicorn[standard]>=0.27
@@ -20,4 +16,3 @@ python-dotenv>=1.0
 # ── Frontend ──
 streamlit>=1.32
 requests>=2.31
-supabase>=2.4                # frontend auth client (email/password + OAuth)

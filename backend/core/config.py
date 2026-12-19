@@ -29,15 +29,6 @@ ALLOWED_ORIGINS = [
 MAX_FILE_SIZE_MB=5
 MAX_FILE_SIZE_BYTES=MAX_FILE_SIZE_MB*1024*1024
 
-#Supported MIME types and their short names
-SUPPORTED_MIME_TYPES = {
-    'application/pdf': 'pdf',
-    'application/msword': 'doc',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-}
-
-SUPPORTED_EXTENSIONS = {'.pdf', '.doc', '.docx'}
-
 # Score component weights — this is business logic treated as config
 SCORE_WEIGHTS = {
     "formatting": 20, "keywords": 25, "content": 25,
@@ -47,10 +38,6 @@ SCORE_WEIGHTS = {
 JD_KEYWORD_WEIGHT=0.6
 JD_SEMANTIC_WEIGHT=0.4
 
-SUPABASE_URL       = os.getenv('SUPABASE_URL', '')
-SUPABASE_KEY       = os.getenv('SUPABASE_KEY', '')          # service_role — DB writes (bypasses RLS)
-SUPABASE_ANON_KEY  = os.getenv('SUPABASE_ANON_KEY', '')     # public anon — frontend auth calls
-SUPABASE_JWT_SECRET= os.getenv('SUPABASE_JWT_SECRET', '')   # used by backend to verify access tokens
 GROQ_API_KEY       = os.getenv('GROQ_API_KEY', '')
 
 

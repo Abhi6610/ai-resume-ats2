@@ -68,9 +68,9 @@ def render():
     with col3:
         st.markdown("""
         ### 🔒 Privacy First
-        All analysis runs locally with no external API calls. Your resume data never leaves your system.
+        No account or analysis history is stored. Resume text is sent to Groq for parsing.
         
-        **100% Private & Secure**
+        **No persistent profile or history**
         """)
     
     st.markdown("---")
@@ -89,7 +89,7 @@ def render():
     with col2:
         st.markdown("""
         #### 2️⃣ AI Analysis
-        Our local AI models analyze your resume across multiple dimensions
+        Resume and job-description text are parsed with Groq, then scored by the backend
         """)
     
     with col3:
